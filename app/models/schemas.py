@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Optional
 from datetime import datetime
 
 
@@ -26,6 +26,16 @@ class FaceRecognitionResponse(BaseModel):
     name: Optional[str]
     confidence: float
     distance: float
+
+
+class UnrecognizedFaceResponse(BaseModel):
+    recognized: bool = False
+    message: str
+    threshold_used: float
+    registered_faces_count: int
+    suggestion: str
+    best_confidence: Optional[float] = None
+    best_distance: Optional[float] = None
 
 
 class FaceVerificationResponse(BaseModel):

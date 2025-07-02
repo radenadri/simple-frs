@@ -12,8 +12,9 @@ from app.models.schemas import (
     FaceVerificationResponse,
     RegisteredFace,
     SuccessResponse,
-    ErrorResponse,
 )
+
+from typing import Union
 
 router = APIRouter()
 face_service = FaceService()
@@ -52,10 +53,10 @@ async def register_face(
         )
 
 
-@router.post("/faces/recognize", response_model=FaceRecognitionResponse)
+@router.post("/faces/recognize")
 async def recognize_face(
     request: FaceRecognizeRequest, db: AsyncSession = Depends(get_db)
-):
+) -> Union[FaceRecognitionResponse, dict]:
     """Recognize a face from registered faces"""
     try:
         result = await face_service.recognize_face(
@@ -65,17 +66,64 @@ async def recognize_face(
         if result:
             return result
         else:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="No matching face found or confidence below threshold",
-            )
+            # Return a structured response for unrecognized faces
+            return {
+                "recognized": False,
+                "message": "No matching face found in the registered database",
+                "threshold_used": request.threshold or 0.6,
+                "registered_faces_count": await face_service.get_registered_faces_count(
+                    db
+                ),
+                "suggestion": "Try lowering the threshold or register this face first",
+            }
 
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        error_msg = str(e)
+        if "No face detected" in error_msg:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "error": "No face detected in the image",
+                    "message": "Please ensure the image contains a clear, visible face",
+                    "suggestions": [
+                        "Use a well-lit image",
+                        "Ensure the face is clearly visible",
+                        "Try a different image format",
+                        "Check if the image is not corrupted",
+                    ],
+                },
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "error": "Image processing error",
+                    "message": error_msg,
+                    "suggestions": [
+                        "Check image format (jpg, png, etc.)",
+                        "Ensure image is not corrupted",
+                        "Try a smaller image size",
+                    ],
+                },
+            )
     except Exception as e:
+        # Log the full error for debugging
+        import logging
+
+        logger = logging.getLogger(__name__)
+        logger.error(f"Unexpected error in recognize_face: {str(e)}", exc_info=True)
+
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Internal server error: {str(e)}",
+            detail={
+                "error": "Internal server error",
+                "message": "An unexpected error occurred while processing the request",
+                "suggestions": [
+                    "Try again with a different image",
+                    "Check if the service is properly configured",
+                    "Contact support if the issue persists",
+                ],
+            },
         )
 
 

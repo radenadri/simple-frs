@@ -12,19 +12,22 @@ class Settings(BaseSettings):
         default="A simple face recognition service using DeepFace on CPU",
         env="APP_DESCRIPTION",
     )
-    debug: bool = Field(default=False, env="DEBUG")
 
     # Server Configuration
     host: str = Field(default="0.0.0.0", env="HOST")
     port: int = Field(default=8000, env="PORT")
-    reload: bool = Field(default=False, env="RELOAD")
     workers: int = Field(default=1, env="WORKERS")
+
+    # Development Settings
+    dev_mode: bool = Field(default=True, env="DEV_MODE")
+    auto_reload: bool = Field(default=True, env="AUTO_RELOAD")
+    show_docs: bool = Field(default=True, env="SHOW_DOCS")
+    show_redoc: bool = Field(default=True, env="SHOW_REDOC")
 
     # Database Configuration
     database_url: str = Field(
         default="sqlite+aiosqlite:///./data/face_recognition.db", env="DATABASE_URL"
     )
-    database_echo: bool = Field(default=False, env="DATABASE_ECHO")
 
     # CPU Optimization Settings
     cuda_visible_devices: str = Field(default="-1", env="CUDA_VISIBLE_DEVICES")
@@ -38,15 +41,12 @@ class Settings(BaseSettings):
         default="cosine", env="DEEPFACE_DISTANCE_METRIC"
     )
     deepface_enforce_detection: bool = Field(
-        default=True, env="DEEPFACE_ENFORCE_DETECTION"
+        default=False, env="DEEPFACE_ENFORCE_DETECTION"
     )
 
     # Face Recognition Settings
     default_threshold: float = Field(default=0.6, env="DEFAULT_THRESHOLD")
     max_image_size: int = Field(default=800, env="MAX_IMAGE_SIZE")
-    face_confidence_threshold: float = Field(
-        default=0.6, env="FACE_CONFIDENCE_THRESHOLD"
-    )
 
     # API Rate Limiting
     rate_limit_enabled: bool = Field(default=False, env="RATE_LIMIT_ENABLED")
@@ -67,11 +67,6 @@ class Settings(BaseSettings):
     log_file: Optional[str] = Field(default="logs/app.log", env="LOG_FILE")
     log_max_size: int = Field(default=10485760, env="LOG_MAX_SIZE")  # 10MB
     log_backup_count: int = Field(default=5, env="LOG_BACKUP_COUNT")
-
-    # Performance Settings
-    max_workers: int = Field(default=4, env="MAX_WORKERS")
-    worker_timeout: int = Field(default=30, env="WORKER_TIMEOUT")
-    keepalive_timeout: int = Field(default=2, env="KEEPALIVE_TIMEOUT")
 
     # Image Processing Settings
     supported_image_formats: str = Field(
@@ -105,12 +100,6 @@ class Settings(BaseSettings):
     logs_dir: str = Field(default="./logs", env="LOGS_DIR")
     temp_dir: str = Field(default="./temp", env="TEMP_DIR")
     models_dir: str = Field(default="./.deepface", env="MODELS_DIR")
-
-    # Development Settings
-    dev_mode: bool = Field(default=True, env="DEV_MODE")
-    auto_reload: bool = Field(default=True, env="AUTO_RELOAD")
-    show_docs: bool = Field(default=True, env="SHOW_DOCS")
-    show_redoc: bool = Field(default=True, env="SHOW_REDOC")
 
     class Config:
         env_file = ".env"

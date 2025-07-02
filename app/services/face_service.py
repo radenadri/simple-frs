@@ -17,11 +17,11 @@ logger = logging.getLogger(__name__)
 
 class FaceService:
     def __init__(self):
-        self.model_name = "VGG-Face"  # Lightweight model for CPU
-        self.detector_backend = "opencv"  # Fast detector
-        self.distance_metric = "cosine"
-        self.threshold = 0.6
+        self.model_name = settings.deepface_model  # Lightweight model for CPU
+        self.detector_backend = settings.deepface_detector  # Fast detector
+        self.distance_metric = settings.deepface_distance_metric
         self.enforce_detection = settings.deepface_enforce_detection
+        self.threshold = settings.default_threshold
 
     async def initialize(self):
         """Initialize the service by pre-loading models"""
@@ -175,6 +175,7 @@ class FaceService:
             registered_faces = result.scalars().all()
 
             if not registered_faces:
+                logger.info("No registered faces found in database")
                 return None
 
             best_match = None
@@ -183,16 +184,34 @@ class FaceService:
 
             # Compare with all registered faces
             for face_record in registered_faces:
-                stored_embedding = np.array(face_record.get_embedding())
-                distance = self.calculate_distance(input_embedding, stored_embedding)
-                confidence = max(0, 1 - distance)
+                try:
+                    stored_embedding = np.array(face_record.get_embedding())
+                    distance = self.calculate_distance(
+                        input_embedding, stored_embedding
+                    )
+                    confidence = max(0, 1 - distance)
 
-                if distance < best_distance and confidence >= threshold:
-                    best_distance = distance
-                    best_confidence = confidence
-                    best_match = face_record
+                    logger.debug(
+                        f"Comparing with {face_record.person_id}: distance={distance:.3f}, confidence={confidence:.3f}"
+                    )
 
-            if best_match:
+                    if distance < best_distance:
+                        best_distance = distance
+                        best_confidence = confidence
+                        if confidence >= threshold:
+                            best_match = face_record
+
+                except Exception as e:
+                    logger.warning(
+                        f"Error comparing with face {face_record.person_id}: {e}"
+                    )
+                    continue
+
+            logger.info(
+                f"Best match: distance={best_distance:.3f}, confidence={best_confidence:.3f}, threshold={threshold}"
+            )
+
+            if best_match and best_confidence >= threshold:
                 return FaceRecognitionResponse(
                     person_id=best_match.person_id,
                     name=best_match.name,
@@ -200,10 +219,25 @@ class FaceService:
                     distance=best_distance,
                 )
 
+            # Log detailed information for debugging
+            logger.info(
+                f"No match found above threshold. Best confidence: {best_confidence:.3f}, Required: {threshold}"
+            )
             return None
 
         except Exception as e:
+            logger.error(f"Error in recognize_face: {str(e)}", exc_info=True)
             raise ValueError(f"Failed to recognize face: {e}")
+
+    async def get_registered_faces_count(self, db: AsyncSession) -> int:
+        """Get count of registered faces"""
+        try:
+            result = await db.execute(select(FaceEmbedding))
+            faces = result.scalars().all()
+            return len(faces)
+        except Exception as e:
+            logger.error(f"Error getting registered faces count: {e}")
+            return 0
 
     async def verify_faces(
         self, image1_base64: str, image2_base64: str
