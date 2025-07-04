@@ -76,9 +76,6 @@ async def recognize_face(
                 "recognized": False,
                 "message": "No matching face found in the registered database",
                 "threshold_used": request.threshold or 0.6,
-                "registered_faces_count": await face_service.get_registered_faces_count(
-                    db
-                ),
                 "suggestion": "Try lowering the threshold or register this face first",
             }
 
