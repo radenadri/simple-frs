@@ -11,5 +11,5 @@ if __name__ == "__main__":
         reload_dirs=["app"],
         reload_excludes=["*.pyc", "__pycache__"],
         workers=settings.workers,
-        log_level=settings.log_level,
+        log_level=settings.log_level.lower(),
     )
