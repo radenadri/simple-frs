@@ -1,20 +1,65 @@
 version: '3.8'
 
 services:
+  mariadb:
+    image: mariadb:10.11
+    container_name: face-recognition-mariadb
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: root_password_2024
+      MARIADB_DATABASE: face_recognition
+      MARIADB_USER: facedb_user
+      MARIADB_PASSWORD: facedb_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mariadb_data:/var/lib/mysql
+      - ./database/init:/docker-entrypoint-initdb.d
+    command: [ '--character-set-server=utf8mb4', '--collation-server=utf8mb4_unicode_ci', '--max_connections=1000', '--innodb_buffer_pool_size=256M', '--innodb_log_file_size=64M', '--innodb_flush_log_at_trx_commit=1', '--sync_binlog=1' ]
+    healthcheck:
+      test: [ "CMD", "healthcheck.sh", "--connect", "--innodb_initialized" ]
+      start_period: 1m
+      start_interval: 10s
+      interval: 1m
+      timeout: 5s
+      retries: 3
+
   face-recognition-api:
     build: .
-    ports:
-      - "8000:8000"
+    container_name: face-recognition-api
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
     environment:
-      - DATABASE_URL=sqlite+aiosqlite:///./data/face_recognition.db
+      - DB_ENGINE=mariadb
+      - DB_HOST=mariadb
+      - DB_PORT=3306
+      - DB_USER=facedb_user
+      - DB_PASSWORD=facedb_password
+      - DB_NAME=face_recognition
       - CUDA_VISIBLE_DEVICES=-1
       - TF_CPP_MIN_LOG_LEVEL=2
+      - LOG_LEVEL=INFO
+    ports:
+      - "8000:8000"
     volumes:
-      - ./data:/app/data
-    restart: unless-stopped
+      - ./logs:/app/logs
+      - ./test_images:/app/test_images
+      - deepface_models:/app/.deepface
     healthcheck:
       test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 40s
+      start_period: 60s
+
+volumes:
+  mariadb_data:
+    driver: local
+  deepface_models:
+    driver: local
+
+networks:
+  default:
+    name: face-recognition-network

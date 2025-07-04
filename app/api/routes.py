@@ -29,6 +29,7 @@ async def register_face(
         success = await face_service.register_face(
             db=db,
             person_id=request.person_id,
+            tenant_id=request.tenant_id,
             image_base64=request.image,
             name=request.name,
         )
@@ -36,7 +37,11 @@ async def register_face(
         if success:
             return SuccessResponse(
                 message=f"Face registered successfully for person: {request.person_id}",
-                data={"person_id": request.person_id, "name": request.name},
+                data={
+                    "person_id": request.person_id,
+                    "tenant_id": request.tenant_id,
+                    "name": request.name,
+                },
             )
         else:
             raise HTTPException(

@@ -5,6 +5,7 @@ from datetime import datetime
 
 class FaceRegisterRequest(BaseModel):
     person_id: str = Field(..., description="Unique identifier for the person")
+    tenant_id: int = Field(..., description="Unique identifier for the tenants")
     image: str = Field(..., description="Base64 encoded image")
     name: Optional[str] = Field(None, description="Optional display name")
 
@@ -23,6 +24,7 @@ class FaceVerifyRequest(BaseModel):
 
 class FaceRecognitionResponse(BaseModel):
     person_id: str
+    tenant_id: int
     name: Optional[str]
     confidence: float
     distance: float
@@ -47,6 +49,7 @@ class FaceVerificationResponse(BaseModel):
 
 class RegisteredFace(BaseModel):
     person_id: str
+    tenant_id: int
     name: Optional[str]
     created_at: datetime
     updated_at: datetime

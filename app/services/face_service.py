@@ -8,7 +8,7 @@ from typing import List, Optional
 import logging
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete
-from app.database.models import FaceEmbedding
+from app.database.models import FaceEmbedding, Tenant
 from app.models.schemas import FaceRecognitionResponse, FaceVerificationResponse
 from app.config import settings
 
@@ -125,11 +125,19 @@ class FaceService:
         self,
         db: AsyncSession,
         person_id: str,
+        tenant_id: int,
         image_base64: str,
         name: Optional[str] = None,
     ) -> bool:
         """Register a new face in the database"""
         try:
+            # Check if tenant exists
+            tenant = await db.execute(select(Tenant).where(Tenant.id == tenant_id))
+            tenant = tenant.scalar_one_or_none()
+
+            if not tenant:
+                raise ValueError("Tenant not found")
+
             # Decode and process image
             img_array = self.decode_base64_image(image_base64)
             embedding = self.extract_face_embedding(img_array)
@@ -147,7 +155,9 @@ class FaceService:
                     existing_face.name = name
             else:
                 # Create new face record
-                face_record = FaceEmbedding(person_id=person_id, name=name)
+                face_record = FaceEmbedding(
+                    person_id=person_id, tenant_id=tenant_id, name=name
+                )
                 face_record.set_embedding(embedding)
                 db.add(face_record)
 
@@ -214,6 +224,7 @@ class FaceService:
             if best_match and best_confidence >= threshold:
                 return FaceRecognitionResponse(
                     person_id=best_match.person_id,
+                    tenant_id=best_match.tenant_id,
                     name=best_match.name,
                     confidence=best_confidence,
                     distance=best_distance,

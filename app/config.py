@@ -1,21 +1,23 @@
 import os
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from pydantic_settings import BaseSettings
 from pydantic import Field
 
 
 class Settings(BaseSettings):
     # Application Settings
-    app_name: str = Field(default="Hirevo Face Recognition API", env="APP_NAME")
+    app_name: str = Field(default="DeepFace Recognition API", env="APP_NAME")
     app_version: str = Field(default="1.0.0", env="APP_VERSION")
     app_description: str = Field(
         default="A simple face recognition service using DeepFace on CPU",
         env="APP_DESCRIPTION",
     )
+    debug: bool = Field(default=False, env="DEBUG")
 
     # Server Configuration
     host: str = Field(default="0.0.0.0", env="HOST")
     port: int = Field(default=8000, env="PORT")
+    reload: bool = Field(default=False, env="RELOAD")
     workers: int = Field(default=1, env="WORKERS")
 
     # Development Settings
@@ -24,10 +26,19 @@ class Settings(BaseSettings):
     show_docs: bool = Field(default=True, env="SHOW_DOCS")
     show_redoc: bool = Field(default=True, env="SHOW_REDOC")
 
-    # Database Configuration
-    database_url: str = Field(
-        default="sqlite+aiosqlite:///./data/face_recognition.db", env="DATABASE_URL"
-    )
+    # MariaDB/MySQL Configuration
+    db_engine: str = Field(default="mariadb", env="DB_ENGINE")
+    db_host: str = Field(default="localhost", env="DB_HOST")
+    db_port: int = Field(default=3306, env="DB_PORT")
+    db_user: str = Field(default="facedb_user", env="DB_USER")
+    db_password: str = Field(default="facedb_password", env="DB_PASSWORD")
+    db_name: str = Field(default="face_recognition", env="DB_NAME")
+    db_echo: bool = Field(default=False, env="DB_ECHO")
+
+    # Connection Pool Settings
+    db_pool_size: int = Field(default=10, env="DB_POOL_SIZE")
+    db_max_overflow: int = Field(default=20, env="DB_MAX_OVERFLOW")
+    db_pool_recycle: int = Field(default=3600, env="DB_POOL_RECYCLE")
 
     # CPU Optimization Settings
     cuda_visible_devices: str = Field(default="-1", env="CUDA_VISIBLE_DEVICES")
@@ -41,7 +52,7 @@ class Settings(BaseSettings):
         default="cosine", env="DEEPFACE_DISTANCE_METRIC"
     )
     deepface_enforce_detection: bool = Field(
-        default=False, env="DEEPFACE_ENFORCE_DETECTION"
+        default=True, env="DEEPFACE_ENFORCE_DETECTION"
     )
 
     # Face Recognition Settings
@@ -67,6 +78,11 @@ class Settings(BaseSettings):
     log_file: Optional[str] = Field(default="logs/app.log", env="LOG_FILE")
     log_max_size: int = Field(default=10485760, env="LOG_MAX_SIZE")  # 10MB
     log_backup_count: int = Field(default=5, env="LOG_BACKUP_COUNT")
+
+    # Performance Settings
+    max_workers: int = Field(default=4, env="MAX_WORKERS")
+    worker_timeout: int = Field(default=30, env="WORKER_TIMEOUT")
+    keepalive_timeout: int = Field(default=2, env="KEEPALIVE_TIMEOUT")
 
     # Image Processing Settings
     supported_image_formats: str = Field(
@@ -105,6 +121,21 @@ class Settings(BaseSettings):
         env_file = ".env"
         env_file_encoding = "utf-8"
         case_sensitive = False
+
+    @property
+    def database_config(self) -> Dict[str, Any]:
+        """Get database configuration"""
+        return {
+            "engine": self.db_engine,
+            "host": self.db_host,
+            "port": self.db_port,
+            "user": self.db_user,
+            "password": self.db_password,
+            "database": self.db_name,
+            "pool_size": self.db_pool_size,
+            "max_overflow": self.db_max_overflow,
+            "pool_recycle": self.db_pool_recycle,
+        }
 
     @property
     def cors_origins_list(self) -> List[str]:
