@@ -1,25 +1,6 @@
-from pydantic import BaseModel, Field
-from typing import Optional
+from pydantic import BaseModel
+from typing import List, Optional
 from datetime import datetime
-
-
-class FaceRegisterRequest(BaseModel):
-    person_id: str = Field(..., description="Unique identifier for the person")
-    tenant_id: int = Field(..., description="Unique identifier for the tenants")
-    image: str = Field(..., description="Base64 encoded image")
-    name: Optional[str] = Field(None, description="Optional display name")
-
-
-class FaceRecognizeRequest(BaseModel):
-    image: str = Field(..., description="Base64 encoded image to recognize")
-    threshold: Optional[float] = Field(
-        0.6, description="Recognition confidence threshold"
-    )
-
-
-class FaceVerifyRequest(BaseModel):
-    image1: str = Field(..., description="Base64 encoded first image")
-    image2: str = Field(..., description="Base64 encoded second image")
 
 
 class FaceRecognitionResponse(BaseModel):
@@ -51,6 +32,8 @@ class RegisteredFace(BaseModel):
     person_id: str
     tenant_id: int
     name: Optional[str]
+    file_path: str
+    file_metadata: Optional[dict] = None
     created_at: datetime
     updated_at: datetime
 
@@ -64,3 +47,11 @@ class ErrorResponse(BaseModel):
 class SuccessResponse(BaseModel):
     message: str
     data: Optional[dict] = None
+
+
+class PaginatedResponse(BaseModel):
+    page: int
+    per_page: int
+    total: int
+    total_pages: int
+    data: List[dict] = []

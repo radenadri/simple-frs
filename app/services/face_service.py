@@ -1,5 +1,10 @@
 import base64
+import hashlib
 import io
+import json
+import math
+import os
+from fastapi import UploadFile
 import numpy as np
 from PIL import Image
 import cv2
@@ -7,9 +12,13 @@ from deepface import DeepFace
 from typing import List, Optional
 import logging
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, delete
+from sqlalchemy import func, select, delete
 from app.database.models import FaceEmbedding, Tenant
-from app.models.schemas import FaceRecognitionResponse, FaceVerificationResponse
+from app.models.schemas import (
+    FaceRecognitionResponse,
+    FaceVerificationResponse,
+    RegisteredFace,
+)
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -22,6 +31,7 @@ class FaceService:
         self.distance_metric = settings.deepface_distance_metric
         self.enforce_detection = settings.deepface_enforce_detection
         self.threshold = settings.default_threshold
+        self.data_dir = settings.data_dir
 
     async def initialize(self):
         """Initialize the service by pre-loading models"""
@@ -121,14 +131,81 @@ class FaceService:
             # Euclidean distance
             return np.linalg.norm(embedding1 - embedding2)
 
+    async def get_registered_faces(
+        self, db: AsyncSession, page: int = 1, per_page: int = 10
+    ) -> dict:
+        """Get list of registered faces and paginate it"""
+        offset = (page - 1) * per_page
+
+        total = await db.scalar(select(func.count()).select_from(FaceEmbedding))
+        total_pages = math.ceil(total / per_page)
+
+        result = await db.execute(
+            select(FaceEmbedding)
+            .order_by(FaceEmbedding.created_at.desc())
+            .limit(per_page)
+            .offset(offset)
+        )
+        faces = result.scalars().all()
+
+        return {
+            "page": page,
+            "per_page": per_page,
+            "total": total,
+            "total_pages": total_pages,
+            "data": [
+                {
+                    "person_id": face.person_id,
+                    "tenant_id": face.tenant_id,
+                    "name": face.name,
+                    "file_path": f"{settings.base_url}/static/images/{face.tenant_id}/{face.file_path}",
+                    "file_metadata": json.loads(face.file_metadata)
+                    if face.file_metadata
+                    else None,
+                    "created_at": face.created_at,
+                    "updated_at": face.updated_at,
+                }
+                for face in faces
+            ],
+        }
+
+    async def get_registered_faces_by_person_id(
+        self, db: AsyncSession, person_id: str
+    ) -> List[RegisteredFace]:
+        """Get list of registered faces and paginate it"""
+        result = await db.execute(
+            select(FaceEmbedding)
+            .where(FaceEmbedding.person_id == person_id)
+            .order_by(FaceEmbedding.created_at.desc())
+        )
+        faces = result.scalars().all()
+
+        if not faces:
+            raise ValueError(f"No faces found for {person_id}")
+
+        return (
+            {
+                "person_id": face.person_id,
+                "tenant_id": face.tenant_id,
+                "name": face.name,
+                "file_path": f"{settings.base_url}/static/images/{face.tenant_id}/{face.file_path}",
+                "file_metadata": json.loads(face.file_metadata)
+                if face.file_metadata
+                else None,
+                "created_at": face.created_at,
+                "updated_at": face.updated_at,
+            }
+            for face in faces
+        )
+
     async def register_face(
         self,
         db: AsyncSession,
         person_id: str,
         tenant_id: int,
-        image_base64: str,
+        image: UploadFile,
         name: Optional[str] = None,
-    ) -> bool:
+    ) -> FaceEmbedding:
         """Register a new face in the database"""
         try:
             # Check if tenant exists
@@ -139,37 +216,55 @@ class FaceService:
                 raise ValueError("Tenant not found")
 
             # Decode and process image
+            image_bytes = await image.read()
+            image_base64 = base64.b64encode(image_bytes).decode("utf-8")
             img_array = self.decode_base64_image(image_base64)
             embedding = self.extract_face_embedding(img_array)
 
-            # Check if person already exists
-            result = await db.execute(
-                select(FaceEmbedding).where(FaceEmbedding.person_id == person_id)
+            # Create new face record
+            face_record = FaceEmbedding(
+                person_id=person_id, tenant_id=tenant_id, name=name
             )
-            existing_face = result.scalar_one_or_none()
+            face_record.set_embedding(embedding)
+            db.add(face_record)
 
-            if existing_face:
-                # Update existing face
-                existing_face.set_embedding(embedding)
-                if name:
-                    existing_face.name = name
-            else:
-                # Create new face record
-                face_record = FaceEmbedding(
-                    person_id=person_id, tenant_id=tenant_id, name=name
-                )
-                face_record.set_embedding(embedding)
-                db.add(face_record)
+            random_hash_name = hashlib.md5(image_bytes).hexdigest()
+            image_name = f"{random_hash_name}.{image.filename.split('.')[-1]}"
+
+            # Save image to disk
+            os.makedirs(self.data_dir + "/images/" + str(tenant_id), exist_ok=True)
+            image_path = os.path.join(
+                self.data_dir + "/images/" + str(tenant_id), image_name
+            )
+
+            # move image
+            with open(image_path, "wb") as f:
+                f.write(image_bytes)
+
+            logger.info(f"Saved image to {image_path}")
+
+            # save image to database
+            face_record.file_path = image_name
+            face_record.file_metadata = json.dumps(
+                {
+                    "width": img_array.shape[1],
+                    "height": img_array.shape[0],
+                    "channels": img_array.shape[2],
+                    "mime_type": image.content_type,
+                    "size": len(image_bytes),
+                }
+            )
 
             await db.commit()
-            return True
+
+            return face_record
 
         except Exception as e:
             await db.rollback()
             raise ValueError(f"Failed to register face: {e}")
 
     async def recognize_face(
-        self, db: AsyncSession, image_base64: str, threshold: Optional[float] = None
+        self, db: AsyncSession, image: UploadFile, threshold: Optional[float] = None
     ) -> Optional[FaceRecognitionResponse]:
         """Recognize a face from registered faces"""
         try:
@@ -177,6 +272,8 @@ class FaceService:
                 threshold = self.threshold
 
             # Extract embedding from input image
+            image_bytes = await image.read()
+            image_base64 = base64.b64encode(image_bytes).decode("utf-8")
             img_array = self.decode_base64_image(image_base64)
             input_embedding = self.extract_face_embedding(img_array)
 
@@ -240,27 +337,14 @@ class FaceService:
             logger.error(f"Error in recognize_face: {str(e)}", exc_info=True)
             raise ValueError(f"Failed to recognize face: {e}")
 
-    async def get_registered_faces_count(self, db: AsyncSession) -> int:
-        """Get count of registered faces"""
-        try:
-            result = await db.execute(select(FaceEmbedding))
-            faces = result.scalars().all()
-            return len(faces)
-        except Exception as e:
-            logger.error(f"Error getting registered faces count: {e}")
-            return 0
-
     async def verify_faces(
-        self, image1_base64: str, image2_base64: str
+        self, image1: UploadFile, image2: UploadFile
     ) -> FaceVerificationResponse:
         """Verify if two faces belong to the same person"""
         try:
             # Extract embeddings from both images
-            img1_array = self.decode_base64_image(image1_base64)
-            img2_array = self.decode_base64_image(image2_base64)
-
-            embedding1 = self.extract_face_embedding(img1_array)
-            embedding2 = self.extract_face_embedding(img2_array)
+            embedding1 = self.extract_face_embedding(image1)
+            embedding2 = self.extract_face_embedding(image2)
 
             # Calculate distance and confidence
             distance = self.calculate_distance(embedding1, embedding2)
@@ -277,28 +361,33 @@ class FaceService:
         except Exception as e:
             raise ValueError(f"Failed to verify faces: {e}")
 
-    async def get_registered_faces(self, db: AsyncSession) -> List[dict]:
-        """Get list of all registered faces"""
-        result = await db.execute(select(FaceEmbedding))
-        faces = result.scalars().all()
-
-        return [
-            {
-                "person_id": face.person_id,
-                "name": face.name,
-                "created_at": face.created_at,
-                "updated_at": face.updated_at,
-            }
-            for face in faces
-        ]
-
-    async def delete_face(self, db: AsyncSession, person_id: str) -> bool:
+    async def delete_face(self, db: AsyncSession, id: int) -> bool:
         """Delete a registered face"""
         try:
-            result = await db.execute(
-                delete(FaceEmbedding).where(FaceEmbedding.person_id == person_id)
+            # Get face record
+            face_record = await db.execute(
+                select(FaceEmbedding).where(FaceEmbedding.id == id)
             )
+            face_record = face_record.scalar_one_or_none()
+
+            temp_file_path = os.path.join(
+                self.data_dir + "/images/" + str(face_record.tenant_id),
+                face_record.file_path,
+            )
+
+            if not face_record:
+                raise ValueError("Face not found")
+
+            # Delete face record
+            result = await db.execute(
+                delete(FaceEmbedding).where(FaceEmbedding.id == id)
+            )
+
+            # Delete image file
+            os.remove(temp_file_path)
+
             await db.commit()
+
             return result.rowcount > 0
         except Exception as e:
             await db.rollback()

@@ -1,5 +1,14 @@
-from sqlalchemy import Column, ForeignKey, String, Text, DateTime, Integer, Index
+from sqlalchemy import (
+    Boolean,
+    Column,
+    ForeignKey,
+    String,
+    Text,
+    DateTime,
+    Integer,
+)
 from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 import json
 
@@ -11,7 +20,10 @@ class Tenant(Base):
 
     id = Column(Integer, primary_key=True)
     name = Column(String(255), nullable=False)
+    description = Column(String(255), nullable=True)
     domain = Column(String(255), nullable=True)
+    is_active = Column(Boolean, nullable=False, default=1)
+    settings = Column(Text, nullable=True)
     created_at = Column(
         DateTime(timezone=True), server_default=func.now(), nullable=True
     )
@@ -22,24 +34,45 @@ class Tenant(Base):
         nullable=True,
     )
 
-    __table_args__ = (
-        Index("idx_name", "name"),
-        Index("idx_created_at", "created_at"),
-        Index("idx_updated_at", "updated_at"),
+    face_embeddings = relationship(
+        "FaceEmbedding", back_populates="tenant", cascade="all, delete-orphan"
     )
 
+    def set_settings(self, settings_dict):
+        """Convert settings dict to JSON string"""
+        self.settings = json.dumps(settings_dict) if settings_dict else None
+
+    def get_settings(self):
+        """Convert JSON string back to dict"""
+        return json.loads(self.settings) if self.settings else {}
+
+    @property
+    def active(self):
+        """Get boolean active status"""
+        return self.is_active == "true"
+
+    @active.setter
+    def active(self, value):
+        """Set boolean active status"""
+        self.is_active = "true" if value else "false"
+
     def __repr__(self):
-        return f"<Tenant(id={self.id}, name='{self.name}')>"
+        return (
+            f"<Tenant(id={self.id}, tenant_id='{self.tenant_id}', name='{self.name}')>"
+        )
 
 
 class FaceEmbedding(Base):
     __tablename__ = "face_embeddings"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    person_id = Column(String(255), unique=True, nullable=False, index=True)
+    person_id = Column(String(255), nullable=False, index=True)
     tenant_id = Column(Integer, ForeignKey("tenants.id"), nullable=False)
     name = Column(String(500), nullable=True)
     embedding = Column(Text, nullable=False)
+    file_path = Column(String(255), nullable=True)
+    file_metadata = Column(Text, nullable=True)
+    person_metadata = Column(Text, nullable=True)
     created_at = Column(
         DateTime(timezone=True), server_default=func.now(), nullable=True
     )
@@ -50,11 +83,7 @@ class FaceEmbedding(Base):
         nullable=True,
     )
 
-    __table_args__ = (
-        Index("idx_person_id", "person_id"),
-        Index("idx_created_at", "created_at"),
-        Index("idx_updated_at", "updated_at"),
-    )
+    tenant = relationship("Tenant", back_populates="face_embeddings")
 
     def set_embedding(self, embedding_array):
         """Convert numpy array to JSON string for storage"""

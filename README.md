@@ -70,7 +70,8 @@ curl -X POST "http://localhost:8000/api/v1/faces/register" \
      -d '{
        "person_id": "john_doe",
        "name": "John Doe",
-       "image": "base64_encoded_image_string"
+       "tenant_id": 1,
+       "image": "<image_path>"
      }'
 ```
 
@@ -80,7 +81,7 @@ curl -X POST "http://localhost:8000/api/v1/faces/register" \
 curl -X POST "http://localhost:8000/api/v1/faces/recognize" \
      -H "Content-Type: application/json" \
      -d '{
-       "image": "base64_encoded_image_string",
+       "image": "<image_path>",
        "threshold": 0.6
      }'
 ```
@@ -91,8 +92,8 @@ curl -X POST "http://localhost:8000/api/v1/faces/recognize" \
 curl -X POST "http://localhost:8000/api/v1/faces/verify" \
      -H "Content-Type: application/json" \
      -d '{
-       "image1": "base64_encoded_image1_string",
-       "image2": "base64_encoded_image2_string"
+       "image1": "<image_path>",
+       "image2": "<image_path>"
      }'
 ```
 
@@ -112,30 +113,24 @@ curl -X DELETE "http://localhost:8000/api/v1/faces/john_doe"
 
 ```python
 import requests
-import base64
-
-def encode_image(image_path):
-    with open(image_path, "rb") as image_file:
-        return base64.b64encode(image_file.read()).decode('utf-8')
 
 # Register a face
-image_base64 = encode_image("path/to/image.jpg")
 response = requests.post(
     "http://localhost:8000/api/v1/faces/register",
     json={
         "person_id": "john_doe",
         "name": "John Doe",
-        "image": image_base64
+        "tenant_id": 1,
+        "image": "<image_path>"
     }
 )
 print(response.json())
 
 # Recognize a face
-test_image_base64 = encode_image("path/to/test_image.jpg")
 response = requests.post(
     "http://localhost:8000/api/v1/faces/recognize",
     json={
-        "image": test_image_base64,
+        "image": "<image_path>",
         "threshold": 0.6
     }
 )
@@ -218,9 +213,7 @@ Common error scenarios:
 3. **Rate Limiting**: Consider adding rate limiting for production use
 4. **Authentication**: Add authentication middleware for production deployment
 
-## Deployment Notes
-
-### Production Deployment
+## Production Deployment
 
 1. Use a reverse proxy (Nginx) for better performance
 2. Add rate limiting and authentication

@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     debug: bool = Field(default=False, env="DEBUG")
 
     # Server Configuration
+    base_url: str = Field(default="http://localhost:8000", env="BASE_URL")
     host: str = Field(default="0.0.0.0", env="HOST")
     port: int = Field(default=8000, env="PORT")
     reload: bool = Field(default=False, env="RELOAD")

@@ -2,6 +2,7 @@ import uvicorn
 import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from contextlib import asynccontextmanager
 
 from app.config import settings
@@ -80,6 +81,8 @@ async def health_check():
         "environment": "development" if settings.dev_mode else "production",
     }
 
+
+app.mount("/static", StaticFiles(directory="data"), name="static")
 
 if __name__ == "__main__":
     uvicorn.run(
