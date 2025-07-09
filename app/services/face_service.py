@@ -207,6 +207,7 @@ class FaceService:
 
         return (
             {
+                "id": face.id,
                 "person_id": face.person_id,
                 "tenant_id": face.tenant_id,
                 "name": face.name,
