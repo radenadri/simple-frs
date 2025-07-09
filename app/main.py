@@ -1,13 +1,16 @@
+import base64
+from starlette.responses import JSONResponse
 import uvicorn
 import logging
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from contextlib import asynccontextmanager
-
+from sqlalchemy import select
 from app.config import settings
 from app.api.routes import router
-from app.database.connection import init_db
+from app.database.connection import AsyncSessionLocal, init_db
+from app.database.models import Tenant
 from app.services.face_service import FaceService
 
 # Set up logging
@@ -47,6 +50,55 @@ app = FastAPI(
     redoc_url="/redoc" if settings.show_redoc else None,
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def auth_middleware(request: Request, call_next):
+    if request.url.path in [
+        "/",
+        "/openapi.json",
+        "/docs",
+        "/redoc",
+        "/health",
+    ]:
+        return await call_next(request)
+
+    auth_header = request.headers.get("Authorization")
+
+    if not auth_header or not auth_header.startswith("Basic "):
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Missing or invalid Authorization header"},
+        )
+
+    token = auth_header.split(" ")[1]
+
+    # decode base64
+    decoded_token = base64.b64decode(token).decode("utf-8")
+
+    # split by |
+    id, tenant_name, tenant_code = decoded_token.split("|")
+
+    # check if tenant exists
+    db = AsyncSessionLocal()
+    tenant = await db.execute(
+        select(Tenant).where(
+            (Tenant.id == id)
+            & (Tenant.name == tenant_name)
+            & (Tenant.code == tenant_code)
+        )
+    )
+    tenant = tenant.scalar_one_or_none()
+
+    if not tenant:
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Invalid credentials"},
+        )
+
+    response = await call_next(request)
+    return response
+
 
 # Add CORS middleware
 if settings.cors_enabled:

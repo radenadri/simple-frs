@@ -32,10 +32,11 @@ async def list_registered_faces(
     db: AsyncSession = Depends(get_db),
     page: int = Query(1),
     per_page: int = Query(10),
+    tenant_id: int = Query(None),
 ):
     """Get list of all registered faces"""
     try:
-        faces = await face_service.get_registered_faces(db, page, per_page)
+        faces = await face_service.get_registered_faces(db, page, per_page, tenant_id)
         return faces
 
     except Exception as e:

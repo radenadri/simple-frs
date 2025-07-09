@@ -132,21 +132,42 @@ class FaceService:
             return np.linalg.norm(embedding1 - embedding2)
 
     async def get_registered_faces(
-        self, db: AsyncSession, page: int = 1, per_page: int = 10
+        self,
+        db: AsyncSession,
+        page: int = 1,
+        per_page: int = 10,
+        tenant_id: int = None,
     ) -> dict:
         """Get list of registered faces and paginate it"""
         offset = (page - 1) * per_page
 
-        total = await db.scalar(select(func.count()).select_from(FaceEmbedding))
-        total_pages = math.ceil(total / per_page)
+        if tenant_id:
+            total = await db.scalar(
+                select(func.count())
+                .select_from(FaceEmbedding)
+                .where(FaceEmbedding.tenant_id == tenant_id)
+            )
+            total_pages = math.ceil(total / per_page)
 
-        result = await db.execute(
-            select(FaceEmbedding)
-            .order_by(FaceEmbedding.created_at.desc())
-            .limit(per_page)
-            .offset(offset)
-        )
-        faces = result.scalars().all()
+            result = await db.execute(
+                select(FaceEmbedding)
+                .where(FaceEmbedding.tenant_id == tenant_id)
+                .order_by(FaceEmbedding.created_at.desc())
+                .limit(per_page)
+                .offset(offset)
+            )
+            faces = result.scalars().all()
+        else:
+            total = await db.scalar(select(func.count()).select_from(FaceEmbedding))
+            total_pages = math.ceil(total / per_page)
+
+            result = await db.execute(
+                select(FaceEmbedding)
+                .order_by(FaceEmbedding.created_at.desc())
+                .limit(per_page)
+                .offset(offset)
+            )
+            faces = result.scalars().all()
 
         return {
             "page": page,

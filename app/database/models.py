@@ -2,6 +2,7 @@ from sqlalchemy import (
     Boolean,
     Column,
     ForeignKey,
+    Index,
     String,
     Text,
     DateTime,
@@ -20,6 +21,7 @@ class Tenant(Base):
 
     id = Column(Integer, primary_key=True)
     name = Column(String(255), nullable=False)
+    code = Column(String(255), nullable=False, unique=True)
     description = Column(String(255), nullable=True)
     domain = Column(String(255), nullable=True)
     is_active = Column(Boolean, nullable=False, default=1)
@@ -33,6 +35,8 @@ class Tenant(Base):
         onupdate=func.now(),
         nullable=True,
     )
+
+    __table_args__ = (Index("ix_tenant_code", "code"),)
 
     face_embeddings = relationship(
         "FaceEmbedding", back_populates="tenant", cascade="all, delete-orphan"
@@ -57,9 +61,7 @@ class Tenant(Base):
         self.is_active = "true" if value else "false"
 
     def __repr__(self):
-        return (
-            f"<Tenant(id={self.id}, tenant_id='{self.tenant_id}', name='{self.name}')>"
-        )
+        return f"<Tenant(id={self.id}, code='{self.code}', name='{self.name}')>"
 
 
 class FaceEmbedding(Base):
