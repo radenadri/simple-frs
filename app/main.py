@@ -60,8 +60,7 @@ async def auth_middleware(request: Request, call_next):
         "/docs",
         "/redoc",
         "/health",
-        "/static",
-    ]:
+    ] or request.url.path.startswith("/static"):
         return await call_next(request)
 
     auth_header = request.headers.get("Authorization")
