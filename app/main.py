@@ -60,6 +60,7 @@ async def auth_middleware(request: Request, call_next):
         "/docs",
         "/redoc",
         "/health",
+        "/static",
     ]:
         return await call_next(request)
 
