@@ -176,6 +176,7 @@ class FaceService:
             "total_pages": total_pages,
             "data": [
                 {
+                    "id": face.id,
                     "person_id": face.person_id,
                     "tenant_id": face.tenant_id,
                     "name": face.name,
